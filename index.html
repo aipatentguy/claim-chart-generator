@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Patent Claim Chart Generator</title>
+<script>
+(function() {
+  var sources = [
+    'https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js',
+    'https://unpkg.com/pptxgenjs@3.12.0/dist/pptxgen.bundle.js',
+    'https://cdnjs.cloudflare.com/ajax/libs/pptxgenjs/3.12.0/pptxgen.bundle.js',
+    'https://cdn.jsdelivr.net/npm/pptxgenjs/dist/pptxgen.bundle.js'
+  ];
+  var idx = 0;
+  function tryLoad() {
+    if (idx >= sources.length) {
+      var st = document.getElementById('libStatus');
+      if (st) { st.innerHTML = '&#10060; PPTX lib failed'; st.style.color = '#f87171'; }
+      return;
+    }
+    var s = document.createElement('script');
+    s.src = sources[idx];
+    s.onload = function() {
+      if (typeof PptxGenJS !== 'undefined') {
+        var st = document.getElementById('libStatus');
+        if (st) { st.innerHTML = '&#9989; Ready'; st.style.color = '#4ade80'; setTimeout(function(){ st.style.display='none'; }, 3000); }
+      } else { idx++; tryLoad(); }
+    };
+    s.onerror = function() { idx++; tryLoad(); };
+    document.head.appendChild(s);
+  }
+  tryLoad();
+})();
+</script>
+<style>
+  :root {
+    --accent: #C00000; --header: #1B1F2B; --border: #E2E4E9; --light-bg: #F7F8FA;
+    --text: #1B1F2B; --muted: #6B7280; --green: #548235; --success: #1a7a3a; --teal: #00857C;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'Segoe UI', Calibri, system-ui, sans-serif; background: var(--light-bg); color: var(--text); min-height: 100vh; }
+
+  .app-header { background: var(--header); padding: 0 28px; height: 52px; display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 50; }
+  .app-header .logo { display: flex; align-items: center; gap: 10px; }
+  .logo-bar { width: 6px; height: 24px; background: var(--accent); border-radius: 2px; }
+  .logo-text { color: #fff; font-size: 15px; font-weight: 600; letter-spacing: 0.02em; }
+  .steps { display: flex; gap: 6px; }
+  .step-dot { width: 26px; height: 26px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; transition: all 0.3s; }
+  .step-dot.active { background: var(--accent); color: #fff; }
+  .step-dot.inactive { background: rgba(255,255,255,0.1); color: var(--muted); }
+
+  .container { max-width: 1100px; margin: 0 auto; padding: 20px; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  @media (max-width: 800px) { .grid-2 { grid-template-columns: 1fr; } }
+
+  .card { background: #fff; border-radius: 8px; border: 1px solid var(--border); padding: 18px; margin-bottom: 14px; }
+  .card-title { font-size: 12px; font-weight: 700; color: var(--accent); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 12px; }
+  .section-title { font-size: 17px; font-weight: 700; color: var(--text); margin-bottom: 14px; font-family: Georgia, serif; }
+
+  label { display: block; font-size: 11px; font-weight: 600; color: var(--muted); margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.05em; }
+  input, textarea, select { width: 100%; padding: 9px 11px; border: 1px solid var(--border); border-radius: 6px; font-size: 14px; font-family: inherit; outline: none; transition: border-color 0.2s; background: #fff; }
+  input:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(192,0,0,0.1); }
+  textarea { resize: vertical; line-height: 1.6; }
+  ::placeholder { color: #B0B5BF; }
+  .field { margin-bottom: 10px; }
+  .help-text { font-size: 11px; color: var(--muted); margin-top: 4px; }
+
+  .btn { border: none; border-radius: 6px; padding: 10px 20px; font-size: 13px; font-weight: 600; cursor: pointer; font-family: inherit; transition: all 0.2s; display: inline-flex; align-items: center; gap: 7px; }
+  .btn:hover { filter: brightness(0.93); }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-success { background: var(--success); color: #fff; }
+  .btn-outline { background: #fff; color: var(--text); border: 1px solid var(--border); }
+  .btn-sm { padding: 5px 12px; font-size: 12px; }
+  .btn-lg { padding: 13px 36px; font-size: 15px; }
+  .btn-danger-text { color: #DC2626; }
+
+  .error-bar { background: #FEE2E2; border-bottom: 1px solid #FECACA; padding: 9px 28px; font-size: 13px; color: #991B1B; display: flex; justify-content: space-between; align-items: center; }
+  .error-bar button { background: none; border: none; cursor: pointer; color: #991B1B; font-weight: 700; font-size: 16px; }
+
+  .element-row { display: flex; gap: 12px; align-items: flex-start; padding: 12px 16px; }
+  .element-badge { min-width: 88px; text-align: center; padding: 5px 8px; border-radius: 4px; font-size: 11px; font-weight: 700; flex-shrink: 0; }
+  .badge-preamble { background: #FEF3C7; color: #92400E; border: 1px solid #FCD34D; }
+  .badge-element { background: #E8F5E9; color: #2E7D32; border: 1px solid #A5D6A7; }
+  .element-text { flex: 1; font-size: 14px; line-height: 1.6; color: var(--green); cursor: pointer; padding: 2px 0; min-height: 22px; }
+  .element-text.empty { color: var(--muted); font-style: italic; }
+  .element-actions { display: flex; gap: 5px; flex-shrink: 0; }
+
+  .preview-banner { background: var(--header); border-radius: 8px; padding: 14px 22px; margin-bottom: 18px; }
+  .preview-label { color: rgba(255,255,255,0.45); font-size: 10px; text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 4px; }
+  .preview-text { color: #fff; font-size: 16px; }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .spinner { display: inline-block; width: 13px; height: 13px; border: 2px solid rgba(255,255,255,0.3); border-top-color: #fff; border-radius: 50%; animation: spin 0.7s linear infinite; }
+
+  .hidden { display: none !important; }
+  .flex-end { display: flex; justify-content: flex-end; gap: 10px; }
+  .flex-center { display: flex; justify-content: center; }
+  .flex-between { display: flex; justify-content: space-between; align-items: center; }
+  .mb-2 { margin-bottom: 8px; }
+  .mt-6 { margin-top: 24px; }
+
+  .upload-zone { border: 2px dashed var(--border); border-radius: 8px; padding: 32px 20px; text-align: center; cursor: pointer; transition: all 0.25s; background: #FAFBFC; }
+  .upload-zone:hover, .upload-zone.dragover { border-color: var(--accent); background: #FFF5F5; }
+  .upload-zone .icon { font-size: 36px; margin-bottom: 8px; }
+  .upload-zone .main-text { font-size: 14px; font-weight: 600; color: var(--text); }
+  .upload-zone .sub-text { font-size: 12px; color: var(--muted); margin-top: 4px; }
+
+  .patent-info { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .info-block { background: var(--light-bg); border-radius: 6px; padding: 10px 14px; border: 1px solid var(--border); }
+  .info-label { font-size: 10px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 3px; }
+  .info-value { font-size: 14px; font-weight: 600; color: var(--text); word-break: break-word; }
+
+  .file-chip { display: inline-flex; align-items: center; gap: 8px; background: #EEF2FF; border: 1px solid #C7D2FE; border-radius: 6px; padding: 8px 14px; font-size: 13px; color: #4338CA; font-weight: 500; }
+  .file-chip .remove { cursor: pointer; color: #7C3AED; font-weight: 700; font-size: 15px; margin-left: 4px; }
+  .file-chip .remove:hover { color: #DC2626; }
+
+  .parse-step { display: flex; align-items: center; gap: 10px; padding: 8px 0; font-size: 13px; color: var(--muted); }
+  .parse-step.active { color: var(--text); font-weight: 600; }
+  .parse-step.done { color: var(--success); }
+  .parse-step .dot { width: 20px; height: 20px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 11px; flex-shrink: 0; }
+  .parse-step.pending .dot { background: #F3F4F6; color: var(--muted); }
+  .parse-step.active .dot { background: var(--accent); color: #fff; }
+  .parse-step.done .dot { background: var(--success); color: #fff; }
+</style>
+</head>
+<body>
+
+<div class="app-header">
+  <div class="logo">
+    <div class="logo-bar"></div>
+    <span class="logo-text">Patent Claim Chart Generator</span>
+    <span id="libStatus" style="font-size:11px;color:#888;margin-left:10px">&#9203; Loading PPTX engine...</span>
+  </div>
+  <div class="steps">
+    <div class="step-dot active" id="dot1">1</div>
+    <div class="step-dot inactive" id="dot2">2</div>
+  </div>
+</div>
+
+<div class="error-bar hidden" id="errorBar">
+  <span id="errorMsg"></span>
+  <button onclick="hideError()">&times;</button>
+</div>
+
+<div class="container">
+
+  <!-- ========== STEP 1 ========== -->
+  <div id="step1">
+    <div class="grid-2">
+      <div>
+        <div class="section-title">Patent Upload</div>
+
+        <div class="card" id="uploadCard">
+          <div class="card-title">Upload Patent PDF</div>
+          <div class="upload-zone" id="uploadZone" onclick="document.getElementById('pdfInput').click()">
+            <div class="icon">&#128196;</div>
+            <div class="main-text">Drop patent PDF here or click to browse</div>
+            <div class="sub-text">Accepts .pdf files of issued U.S. patents</div>
+          </div>
+          <input type="file" id="pdfInput" accept=".pdf" style="display:none" onchange="handleFileSelect(event)">
+        </div>
+
+        <div class="card hidden" id="fileInfoCard">
+          <div class="card-title">Loaded Patent</div>
+          <div id="fileChipArea" style="margin-bottom:12px"></div>
+          <div id="patentInfoArea" class="hidden" style="margin-bottom:12px">
+            <div class="patent-info">
+              <div class="info-block">
+                <div class="info-label">Patent Number</div>
+                <div class="info-value" id="dispPatentNum">&mdash;</div>
+              </div>
+              <div class="info-block">
+                <div class="info-label">Title</div>
+                <div class="info-value" id="dispPatentTitle">&mdash;</div>
+              </div>
+            </div>
+          </div>
+          <div class="field">
+            <label>Which Claim # to Chart?</label>
+            <input id="claimNumber" value="1" placeholder="1" style="max-width:100px">
+          </div>
+          <div class="flex-end" style="margin-top:12px">
+            <button class="btn btn-primary" id="extractBtn" onclick="extractAndParse()">&#9881; Extract &amp; Parse Claim</button>
+          </div>
+        </div>
+
+        <div class="card hidden" id="progressCard">
+          <div class="card-title">Processing Patent</div>
+          <div class="parse-step pending" id="ps1"><div class="dot">1</div> Uploading patent PDF...</div>
+          <div class="parse-step pending" id="ps2"><div class="dot">2</div> Extracting patent number &amp; title...</div>
+          <div class="parse-step pending" id="ps3"><div class="dot">3</div> Extracting claim text...</div>
+          <div class="parse-step pending" id="ps4"><div class="dot">4</div> Parsing claim into elements...</div>
+        </div>
+      </div>
+
+      <div>
+        <div class="section-title">Target Information</div>
+
+        <div class="card">
+          <div class="card-title">Parties &amp; Accused Product</div>
+          <div class="field">
+            <label>Plaintiff (optional)</label>
+            <input id="plaintiff" placeholder="e.g. Native Pixel Inc.">
+          </div>
+          <div class="field">
+            <label>Defendant / Company</label>
+            <input id="company" placeholder="e.g. Mistral AI">
+          </div>
+          <div class="field">
+            <label>Accused Product / Instrumentality (for header &amp; claim slides)</label>
+            <input id="product" placeholder="e.g. Le Chat">
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">List of Accused Instrumentalities (for Slide 2)</div>
+          <div class="field">
+            <label>Full List of Accused Products</label>
+            <textarea id="accusedList" rows="7" placeholder="Enter the complete list of accused products/instrumentalities. This will appear in the green paragraph on Slide 2.&#10;&#10;Example:&#10;Pixtral (all versions including without limitation Pixtral 12B, Pixtral Large, Pixtral Vision), Codestral (all versions...), Le Chat (all versions...)..."></textarea>
+            <div class="help-text">This list appears in the teal/green &ldquo;Accused Products&rdquo; definition paragraph on the disclaimer slide.</div>
+          </div>
+        </div>
+
+        <div class="card hidden" id="claimPreviewCard">
+          <div class="card-title">Extracted Claim <span id="claimNumLabel">1</span> Text</div>
+          <textarea id="claimText" rows="8" readonly style="background:#FAFBFC;color:#333;cursor:default"></textarea>
+          <div class="help-text">Extracted from uploaded PDF. Edit individual elements on the next step.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== STEP 2 ========== -->
+  <div id="step2" class="hidden">
+    <div class="flex-between mb-2">
+      <div>
+        <div class="section-title" style="margin-bottom:2px">Parsed Claim Elements</div>
+        <div style="font-size:13px;color:var(--muted)">Click any element text to edit. Review before generating.</div>
+      </div>
+      <div style="display:flex;gap:8px">
+        <button class="btn btn-outline" onclick="goStep1()">&#8592; Back</button>
+        <button class="btn btn-outline" onclick="addElement()">+ Add Element</button>
+        <button class="btn btn-success" onclick="generatePptx()">&#128229; Generate PPTX</button>
+      </div>
+    </div>
+
+    <div class="preview-banner">
+      <div class="preview-label">Slide Header Preview</div>
+      <div class="preview-text" id="previewText">Chart of U.S. Patent No. ___ Against [Company] [Product]</div>
+    </div>
+
+    <div id="elementsList"></div>
+
+    <div class="flex-center mt-6" style="padding-bottom:40px">
+      <button class="btn btn-success btn-lg" onclick="generatePptx()">&#128229; Download Claim Chart (.pptx)</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+var elements = [];
+var pdfBase64 = null;
+var pdfFileName = '';
+var patentNumber = '';
+var patentTitle = '';
+
+function $(id) { return document.getElementById(id); }
+function val(id) { return $(id).value.trim(); }
+function showError(msg) { $('errorMsg').textContent = msg; $('errorBar').classList.remove('hidden'); }
+function hideError() { $('errorBar').classList.add('hidden'); }
+
+function formatNum(raw) {
+  var d = (raw||'').replace(/[^0-9]/g,'');
+  if (d.length <= 3) return d;
+  var parts=[], r=d;
+  while (r.length > 3) { parts.unshift(r.slice(-3)); r = r.slice(0,-3); }
+  if (r) parts.unshift(r);
+  return parts.join(',');
+}
+function sfx(num) { var f=formatNum(num), p=f.split(','); return p[p.length-1]||f; }
+
+function goStep1() {
+  $('step1').classList.remove('hidden'); $('step2').classList.add('hidden');
+  $('dot1').className='step-dot active'; $('dot2').className='step-dot inactive';
+}
+function goStep2() {
+  $('step1').classList.add('hidden'); $('step2').classList.remove('hidden');
+  $('dot1').className='step-dot active'; $('dot2').className='step-dot active';
+  updatePreview(); renderElements();
+}
+function updatePreview() {
+  var pn=formatNum(patentNumber)||'___', co=val('company')||'[Company]', pr=val('product')||'[Product]';
+  $('previewText').textContent = 'Chart of U.S. Patent No. '+pn+' Against '+co+' '+pr;
+}
+
+// ===== API HELPER: calls our server proxy =====
+async function callClaude(body) {
+  var resp = await fetch('/api/claude', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  });
+  if (!resp.ok) {
+    var err = await resp.json().catch(function() { return { error: 'Server error ' + resp.status }; });
+    throw new Error(err.error || 'API call failed with status ' + resp.status);
+  }
+  return resp.json();
+}
+
+// Drag & drop
+document.addEventListener('DOMContentLoaded', function() {
+  var zone=$('uploadZone'); if(!zone) return;
+  zone.addEventListener('dragover', function(e){e.preventDefault();zone.classList.add('dragover');});
+  zone.addEventListener('dragleave', function(){zone.classList.remove('dragover');});
+  zone.addEventListener('drop', function(e){e.preventDefault();zone.classList.remove('dragover');if(e.dataTransfer.files.length)handleFile(e.dataTransfer.files[0]);});
+});
+function handleFileSelect(e){if(e.target.files.length)handleFile(e.target.files[0]);}
+
+function handleFile(file){
+  if(!file.name.toLowerCase().endsWith('.pdf')){showError('Please upload a PDF file.');return;}
+  hideError(); pdfFileName=file.name;
+  var reader=new FileReader();
+  reader.onload=function(e){pdfBase64=e.target.result.split(',')[1];showFileLoaded();};
+  reader.onerror=function(){showError('Failed to read file.');};
+  reader.readAsDataURL(file);
+}
+function showFileLoaded(){
+  $('uploadCard').classList.add('hidden'); $('fileInfoCard').classList.remove('hidden');
+  $('fileChipArea').innerHTML='<div class="file-chip">&#128196; '+pdfFileName+'<span class="remove" onclick="resetFile()">&times;</span></div>';
+}
+function resetFile(){
+  pdfBase64=null;pdfFileName='';patentNumber='';patentTitle='';
+  $('uploadCard').classList.remove('hidden');$('fileInfoCard').classList.add('hidden');
+  $('patentInfoArea').classList.add('hidden');$('claimPreviewCard').classList.add('hidden');
+  $('progressCard').classList.add('hidden');$('pdfInput').value='';
+  for(var i=1;i<=4;i++)setPS(i,'pending');
+}
+
+function setPS(n,state){$('ps'+n).className='parse-step '+state;}
+
+async function extractAndParse(){
+  if(!pdfBase64){showError('Upload a patent PDF first.');return;}
+  hideError();
+  var cn=val('claimNumber')||'1'; $('claimNumLabel').textContent=cn;
+  $('progressCard').classList.remove('hidden');
+  $('extractBtn').disabled=true; $('extractBtn').innerHTML='<span class="spinner"></span> Processing\u2026';
+
+  setPS(1,'done');
+
+  // Step 2: metadata
+  setPS(2,'active');
+  try{
+    var d1 = await callClaude({
+      model: 'claude-sonnet-4-20250514', max_tokens: 1000,
+      messages: [{ role: 'user', content: [
+        { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: pdfBase64 } },
+        { type: 'text', text: 'From this patent document, extract the patent number (digits only, no commas) and the patent title. Return ONLY JSON: {"patent_number":"digits","title":"title"}' }
+      ]}]
+    });
+    var t1=(d1.content||[]).filter(function(b){return b.type==='text'}).map(function(b){return b.text}).join('');
+    var m1=t1.match(/\{[\s\S]*?\}/);
+    if(m1){var meta=JSON.parse(m1[0]);patentNumber=(meta.patent_number||'').replace(/[^0-9]/g,'');patentTitle=meta.title||'';
+      $('dispPatentNum').textContent=formatNum(patentNumber);$('dispPatentTitle').textContent=patentTitle;$('patentInfoArea').classList.remove('hidden');}
+    setPS(2,'done');
+  }catch(e){showError('Extract metadata failed: '+e.message);resetExtract();return;}
+
+  // Step 3: claim text
+  setPS(3,'active');
+  var claimRaw='';
+  try{
+    var d2 = await callClaude({
+      model: 'claude-sonnet-4-20250514', max_tokens: 4000,
+      messages: [{ role: 'user', content: [
+        { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: pdfBase64 } },
+        { type: 'text', text: 'From this patent, extract the COMPLETE verbatim text of Claim '+cn+'. Return ONLY the exact claim text. Do not include the claim number prefix. Preserve all punctuation exactly.' }
+      ]}]
+    });
+    claimRaw=(d2.content||[]).filter(function(b){return b.type==='text'}).map(function(b){return b.text}).join('').trim();
+    if(claimRaw){$('claimText').value=claimRaw;$('claimPreviewCard').classList.remove('hidden');}
+    setPS(3,'done');
+  }catch(e){showError('Extract claim failed: '+e.message);resetExtract();return;}
+
+  // Step 4: parse elements
+  setPS(4,'active');
+  try{
+    var d3 = await callClaude({
+      model: 'claude-sonnet-4-20250514', max_tokens: 3000,
+      messages: [{ role: 'user',
+        content: 'You are a patent claim parser for litigation claim charts. Parse the following patent claim into preamble and elements.\n\nRules:\n1. Preamble = introductory phrase before first structural/functional limitation (ends with "comprising:" or similar)\n2. Each element = distinct limitation, clause, or functional step\n3. Letter elements A, B, C, etc.\n4. Preserve EXACT claim language verbatim\n5. Split at natural clause boundaries: semicolons, commas between major clauses, "and" joining final elements\n6. Sub-steps should each be their own element\n7. Include all punctuation exactly\n\nReturn ONLY valid JSON:\n{"preamble":"exact preamble text","elements":[{"letter":"A","text":"exact text"},{"letter":"B","text":"exact text"}]}\n\nClaim '+cn+': '+claimRaw
+      }]
+    });
+    var t3=(d3.content||[]).filter(function(b){return b.type==='text'}).map(function(b){return b.text}).join('');
+    var m3=t3.match(/\{[\s\S]*\}/);
+    if(m3){var parsed=JSON.parse(m3[0]);elements=[{letter:'Preamble',text:parsed.preamble}];
+      (parsed.elements||[]).forEach(function(e){elements.push({letter:e.letter,text:e.text});});
+      setPS(4,'done');setTimeout(function(){goStep2();},600);
+    }else{showError('Could not parse claim into elements.');resetExtract();return;}
+  }catch(e){showError('Parse failed: '+e.message);resetExtract();return;}
+  $('extractBtn').disabled=false; $('extractBtn').innerHTML='&#9881; Extract &amp; Parse Claim';
+}
+
+function resetExtract(){$('extractBtn').disabled=false;$('extractBtn').innerHTML='&#9881; Extract &amp; Parse Claim';for(var i=1;i<=4;i++)setPS(i,'pending');}
+
+// Elements UI
+function renderElements(){
+  var list=$('elementsList'); list.innerHTML='';
+  elements.forEach(function(el,idx){
+    var isP=el.letter==='Preamble', bc=isP?'badge-preamble':'badge-element', lb=isP?'Preamble':'Element ('+el.letter+')';
+    var row=document.createElement('div'); row.className='card'; row.style.padding='0';
+    row.innerHTML='<div class="element-row"><div class="element-badge '+bc+'">'+lb+'</div>'+
+      '<div class="element-text '+(el.text?'':'empty')+'" id="elText'+idx+'" onclick="startEdit('+idx+')">'+(el.text||'Click to add text\u2026')+'</div>'+
+      '<div class="element-actions"><button class="btn btn-outline btn-sm" onclick="startEdit('+idx+')" title="Edit">&#9998;</button>'+
+      (elements.length>1?'<button class="btn btn-outline btn-sm btn-danger-text" onclick="removeElement('+idx+')" title="Remove">&times;</button>':'')+
+      '</div></div>';
+    list.appendChild(row);
+  });
+}
+function startEdit(idx){
+  var c=$('elText'+idx); if(!c||c.querySelector('textarea'))return;
+  var ta=document.createElement('textarea'); ta.value=elements[idx].text; ta.rows=3; ta.style.width='100%';
+  ta.onblur=function(){elements[idx].text=ta.value;renderElements();};
+  ta.onkeydown=function(e){if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();ta.blur();}};
+  c.textContent='';c.className='element-text';c.onclick=null;c.appendChild(ta);ta.focus();
+}
+function removeElement(idx){
+  elements.splice(idx,1);var code=65;
+  elements.forEach(function(el){if(el.letter!=='Preamble')el.letter=String.fromCharCode(code++);});
+  renderElements();
+}
+function addElement(){
+  var nonP=elements.filter(function(e){return e.letter!=='Preamble';});
+  elements.push({letter:String.fromCharCode(65+nonP.length),text:''});
+  renderElements();startEdit(elements.length-1);
+}
+
+// PPTX
+function estH(text,w){
+  var cpl=Math.floor(w/0.085),words=text.split(/\s+/),lines=1,ll=0;
+  for(var i=0;i<words.length;i++){if(ll+words[i].length+(ll>0?1:0)>cpl){lines++;ll=words[i].length;}else{ll+=(ll>0?1:0)+words[i].length;}}
+  return Math.max(lines*0.24+0.25,0.55);
+}
+
+function generatePptx(){
+  if(typeof PptxGenJS==='undefined'){showError('PPTX library not loaded. Refresh and try again.');return;}
+  if(!elements.length){showError('No elements. Extract & parse a claim first.');return;}
+  hideError();
+
+  var cn=val('claimNumber')||'1', pl=val('plaintiff'), co=val('company')||'Defendant', pr=val('product')||'Accused Products';
+  var accusedList=val('accusedList');
+  var fmt=formatNum(patentNumber), sx=sfx(patentNumber);
+  var headerText='Chart of U.S. Patent No. '+fmt+' Against '+co+' '+pr;
+
+  var pptx=new PptxGenJS();
+  pptx.defineLayout({name:'CUSTOM',width:10,height:7.5}); pptx.layout='CUSTOM';
+
+  var LW=2.06,BH=0.30,sY=0.60,nY=6.35;
+  var TEAL='00857C';
+  var S2FONT='Times New Roman'; var S2SZ=13;
+
+  // SLIDE 1: TITLE
+  var s1=pptx.addSlide(); s1.background={color:'F5F5F5'};
+  s1.addShape(pptx.shapes.RECTANGLE,{x:0.5,y:1.3,w:9,h:4.8,fill:{color:'FFFFFF'},shadow:{type:'outer',blur:8,offset:2,color:'CCCCCC',opacity:0.3}});
+  var tp=[];
+  if(pl){tp.push({text:pl+'\n',options:{fontSize:28,color:'1B1F2B',fontFace:'Georgia'}});tp.push({text:'v. \n',options:{fontSize:28,color:'1B1F2B',fontFace:'Georgia'}});}
+  tp.push({text:co,options:{fontSize:28,color:'1B1F2B',fontFace:'Georgia'}});
+  s1.addText(tp,{x:1,y:1.6,w:8,h:1.6,align:'center',valign:'middle'});
+  s1.addShape(pptx.shapes.RECTANGLE,{x:3.5,y:3.3,w:3,h:0.04,fill:{color:'C00000'}});
+  var sp=[{text:'Asserted U.S. Patent No. '+fmt+'\n',options:{fontSize:16,color:'333333',fontFace:'Calibri'}}];
+  if(patentTitle)sp.push({text:'\u201C'+patentTitle+'\u201D\n',options:{fontSize:14,color:'666666',fontFace:'Calibri',italic:true}});
+  sp.push({text:'Exhibit F to Complaint',options:{fontSize:14,color:'666666',fontFace:'Calibri'}});
+  s1.addText(sp,{x:1,y:3.6,w:8,h:1.8,align:'center',valign:'top'});
+
+  // SLIDE 2: DISCLAIMER
+  var s2=pptx.addSlide(); s2.background={color:'FFFFFF'};
+  s2.addText(headerText,{x:0.5,y:0.15,w:9,h:0.45,fontSize:16,fontFace:S2FONT,color:'000000',bold:true,align:'center',valign:'middle',border:{pt:1,color:'000000'}});
+
+  var para1='This claim chart is based on publicly available literature regarding Defendant\u2019s products.  Plaintiff will be seeking Defendant\'s internal documentation, including technical documentation such as schematics and datasheets, in discovery and therefore Plaintiff reserves the right to amend or further supplement this claim chart.';
+  s2.addText(para1,{x:0.5,y:0.85,w:9,h:0.85,fontSize:S2SZ,fontFace:S2FONT,color:'000000',valign:'top',align:'justify'});
+
+  var para2parts=[
+    {text:'The term \u201CAccused Products\u201D herein refers to all products manufactured, used, tested, imported, or sold by or on behalf of Defendants practicing the Asserted Claims of the \u2018'+sx+' Patent, and all products and services employed by Defendants that practice the Asserted Claims of the \u2018'+sx+' Patent. On information and belief, such Accused Products include without limitation the following: ',options:{fontSize:S2SZ,fontFace:S2FONT,color:TEAL}},
+  ];
+  if(accusedList){
+    para2parts.push({text:accusedList,options:{fontSize:S2SZ,fontFace:S2FONT,color:TEAL,underline:true}});
+    para2parts.push({text:'.',options:{fontSize:S2SZ,fontFace:S2FONT,color:TEAL}});
+  } else {
+    para2parts.push({text:'[Enter Accused Instrumentalities list].',options:{fontSize:S2SZ,fontFace:S2FONT,color:TEAL,italic:true}});
+  }
+  s2.addText(para2parts,{x:0.5,y:1.75,w:9,h:2.8,fontSize:S2SZ,fontFace:S2FONT,valign:'top',align:'justify'});
+
+  var para3parts=[
+    {text:'This claim chart specifically addresses infringement of Claim ',options:{fontSize:S2SZ,fontFace:S2FONT,color:'000000'}},
+    {text:cn,options:{fontSize:S2SZ,fontFace:S2FONT,color:'000000'}},
+    {text:' (\u201CAsserted Claim\u201D) of the ',options:{fontSize:S2SZ,fontFace:S2FONT,color:'000000'}},
+    {text:'\u2018'+sx,options:{fontSize:S2SZ,fontFace:S2FONT,color:'000000'}},
+    {text:' Patent by Defendant\u2019s ',options:{fontSize:S2SZ,fontFace:S2FONT,color:'000000'}},
+    {text:pr,options:{fontSize:S2SZ,fontFace:S2FONT,color:'000000'}},
+    {text:'.  Defendant\'s ',options:{fontSize:S2SZ,fontFace:S2FONT,color:'000000'}},
+    {text:pr,options:{fontSize:S2SZ,fontFace:S2FONT,color:'000000'}},
+    {text:' is representative of Defendant\'s infringement of the Asserted Claim.  While this chart specifically addresses the functionality of ',options:{fontSize:S2SZ,fontFace:S2FONT,color:'000000'}},
+    {text:pr,options:{fontSize:S2SZ,fontFace:S2FONT,color:'000000'}},
+    {text:', these infringement contentions are illustrative rather than exhaustive and they are representative of, and apply to, all Accused Products based on the fact that all the Accused Products infringe in the same general way.',options:{fontSize:S2SZ,fontFace:S2FONT,color:'000000'}},
+  ];
+  s2.addText(para3parts,{x:0.5,y:4.60,w:9,h:2.2,fontSize:S2SZ,fontFace:S2FONT,valign:'top',align:'justify'});
+  s2.addText('2',{x:9.3,y:7.0,w:0.5,h:0.3,fontSize:10,color:'999999',align:'right'});
+
+  // ELEMENT SLIDES
+  elements.forEach(function(el,idx){
+    var sn=idx+3, slide=pptx.addSlide(); slide.background={color:'FFFFFF'};
+    var isP=el.letter==='Preamble';
+    var lb=isP?'Preamble':'Element ('+el.letter+')';
+    var lf=isP?'Claim: '+cn+' \u2013 Preamble':'Claim: '+cn+' \u2013 Element ('+el.letter+')';
+
+    slide.addShape(pptx.shapes.RECTANGLE,{x:0,y:0,w:LW,h:BH,fill:{color:'C00000'}});
+    slide.addText('\u2018'+sx+' Patent',{x:0,y:0,w:LW,h:BH,color:'BFBFBF',fontSize:12,align:'center',valign:'middle',fontFace:'Calibri'});
+    slide.addShape(pptx.shapes.RECTANGLE,{x:0,y:BH,w:LW,h:BH,fill:{color:'A6A6A6'}});
+    if(isP){
+      slide.addText([{text:lf,options:{fontSize:12}},{text:'\u00B9',options:{fontSize:12,superscript:true}}],{x:0,y:BH,w:LW,h:BH,color:'000000',fontSize:12,align:'center',valign:'middle',fontFace:'Calibri'});
+    }else{
+      slide.addText(lf,{x:0,y:BH,w:LW,h:BH,color:'000000',fontSize:12,align:'center',valign:'middle',fontFace:'Calibri'});
+    }
+
+    var cH=estH(el.text||' ',LW-0.18);
+    slide.addShape(pptx.shapes.RECTANGLE,{x:0,y:sY,w:LW,h:cH,fill:{color:'D9D9D9'}});
+    slide.addText(el.text||'',{x:0.07,y:sY,w:LW-0.14,h:cH,color:'548235',fontSize:14,valign:'middle',fontFace:'Calibri',shrinkText:true});
+
+    var aY=sY+cH, aH=Math.max(nY-aY-0.05,0.5);
+    slide.addShape(pptx.shapes.RECTANGLE,{x:0,y:aY,w:LW,h:aH,fill:{color:'F2F2F2'}});
+    slide.addText([{text:'Analysis',options:{bold:true,underline:true,fontSize:14}},{text:': ',options:{fontSize:14}}],{x:0.07,y:aY+0.04,w:LW-0.14,h:0.28,valign:'top',fontFace:'Calibri',bullet:{code:'2022'}});
+
+    slide.addText(headerText,{x:LW+0.15,y:0.1,w:10-LW-0.3,h:0.50,fontSize:18,fontFace:'Calibri',color:'333333',valign:'top'});
+
+    if(isP){
+      slide.addText([{text:'\u00B9',options:{superscript:true,fontSize:10}},{text:'By charting the preamble, we do not concede that the preamble is a limitation and reserve the right to contend that the preamble is not a limitation of the claim.',options:{fontSize:10}}],{x:LW+0.15,y:nY,w:10-LW-0.3,h:0.55,fontFace:'Calibri',color:'333333',valign:'top',align:'justify'});
+    }else{
+      var doe='Claim '+cn+', '+lb+' - The Accused Products literally infringe this claim element.  Alternatively, the limitations of this claim element are present under the Doctrine of Equivalents because to the extent there are any differences between the Accused Product and this claim element, such differences are insubstantial. Further, equivalency may be shown by the fact that the Accused Product performs substantially the same function in substantially the same way to achieve substantially the same result as recited in this claim element.';
+      slide.addText(doe,{x:LW+0.15,y:nY,w:10-LW-0.3,h:0.85,fontSize:10,fontFace:'Calibri',color:'333333',valign:'top',align:'justify'});
+    }
+    slide.addText(String(sn),{x:9.3,y:7.0,w:0.5,h:0.3,fontSize:10,color:'999999',align:'right',fontFace:'Calibri'});
+  });
+
+  pptx.writeFile({fileName:'Claim_Chart_'+sx+'_v_'+co.replace(/\s+/g,'_')+'.pptx'});
+}
+
+window.addEventListener('load',function(){
+  setTimeout(function(){if(typeof PptxGenJS==='undefined')showError('PptxGenJS library is still loading. Check your internet and refresh.');},8000);
+});
+</script>
+</body>
+</html>
